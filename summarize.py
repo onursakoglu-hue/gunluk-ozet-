@@ -14,6 +14,7 @@ MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
 API_KEY = os.environ["GEMINI_API_KEY"]
 GMAIL = os.environ["GMAIL_ADDRESS"]
 GMAIL_PASS = os.environ["GMAIL_APP_PASSWORD"]
+ALICI = os.environ.get("ALICI_EPOSTA") or GMAIL
 
 TOPICS = [
     ("Türkiye sağlık politikaları",
@@ -110,7 +111,7 @@ def main():
     msg = MIMEText(govde, "plain", "utf-8")
     msg["Subject"] = f"Günlük özet - {tarih}"
     msg["From"] = GMAIL
-    msg["To"] = GMAIL
+    msg["To"] = ALICI
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context()) as s:
         s.login(GMAIL, GMAIL_PASS)
         s.send_message(msg)
