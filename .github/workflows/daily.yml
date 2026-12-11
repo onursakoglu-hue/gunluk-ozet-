@@ -21,7 +21,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-                    ALICI_EPOSTA: ${{ secrets.ALICI_EPOSTA }}
+          ALICI_EPOSTA: ${{ secrets.ALICI_EPOSTA }}
         run: python summarize.py
       - name: Ozeti kaydet
         if: always()
