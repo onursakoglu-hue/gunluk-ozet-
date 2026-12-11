@@ -1,7 +1,9 @@
 import json
 import os
+import re
 import smtplib
 import ssl
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -14,16 +16,24 @@ GMAIL = os.environ["GMAIL_ADDRESS"]
 GMAIL_PASS = os.environ["GMAIL_APP_PASSWORD"]
 
 TOPICS = [
-    ("Ekonomi, borsa ve kripto", "borsa OR ekonomi OR bitcoin", "tr", "TR", 1),
-    ("Sağlık alanındaki gelişmeler", "sağlık teknolojileri OR halk sağlığı", "tr", "TR", 1),
-    ("Sağlık yönetimi (makale ve haberler)", "sağlık yönetimi OR hastane yönetimi", "tr", "TR", 7),
+    ("Türkiye sağlık politikaları",
+     "Sağlık Bakanlığı OR sağlık politikası OR SGK OR sağlık reformu", "tr", "TR", 3),
+    ("Türkiye sağlık yönetimi",
+     "sağlık yönetimi OR hastane yönetimi OR şehir hastanesi", "tr", "TR", 7),
+    ("Dünya sağlık politikaları",
+     "health policy OR WHO OR public health policy", "en", "US", 3),
+    ("Dünyada sağlık yönetimi politikaları ve makaleleri",
+     "health management policy OR healthcare management OR hospital management", "en", "US", 7),
     ("Kocaeli sağlık politikaları", "Kocaeli sağlık", "tr", "TR", 7),
+    ("Kocaelispor sağlık haberleri",
+     "Kocaelispor sakatlık OR Kocaelispor sağlık OR Kocaelispor doktor", "tr", "TR", 7),
     ("Dünyada futbol kulüplerinin sağlık politikaları",
      "football club player health policy OR medical department", "en", "US", 7),
+    ("Ekonomi ve borsa", "borsa OR ekonomi OR Borsa İstanbul", "tr", "TR", 1),
 ]
 
 
-def fetch_news(query, lang, country, days, limit=8):
+def fetch_news(query, lang, country, days, limit=12):
     params = urllib.parse.urlencode({
         "q": f"{query} when:{days}d",
         "hl": lang,
@@ -56,8 +66,15 @@ def ask_gemini(prompt):
     return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
+def konusma_metni(t):
+    t = re.sub(r"\(?\s*https?://\S+\)?", "", t)
+    t = re.sub(r"[*#_`>\[\]]", "", t)
+    return re.sub(r"[ \t]+\n", "\n", t).strip()
+
+
 def main():
     bolumler = []
+    kayit = []
     for baslik, sorgu, dil, ulke, gun in TOPICS:
         try:
             haberler = fetch_news(sorgu, dil, ulke, gun)
@@ -70,17 +87,25 @@ def main():
         liste = "\n".join(f"- {h['baslik']} ({h['link']})" for h in haberler)
         prompt = (
             f"Aşağıda '{baslik}' konusuyla ilgili haber başlıkları var. "
-            "Türkçe olarak en önemli gelişmeleri 3-5 kısa madde halinde özetle. "
-            "Sadece başlıklardaki bilgiye dayan, bilgi uydurma. "
+            "Türkçe olarak en önemli gelişmeleri 5-7 madde halinde özetle. "
+            "Her madde 2 cümle olsun: ne olduğunu ve neden önemli olduğunu anlat. "
+            "Yorumun yalnızca başlıklardan çıkarılabilen bilgiyle sınırlı olsun, bilgi uydurma. "
+            "Haber kaynağının adını belirt. Başlıklar başka dilde olsa da özeti Türkçe yaz. "
             "Her maddenin sonuna ilgili linki ekle.\n\n" + liste
         )
         try:
             ozet = ask_gemini(prompt)
+            kayit.append({"baslik": baslik, "ozet": konusma_metni(ozet)})
         except Exception as e:
             ozet = f"Özet oluşturulamadı ({e}). Ham başlıklar:\n{liste}"
         bolumler.append(f"## {baslik}\n{ozet}\n")
+        time.sleep(3)
 
     tarih = datetime.now().strftime("%d.%m.%Y")
+
+    with open("ozet.json", "w", encoding="utf-8") as f:
+        json.dump({"tarih": tarih, "bolumler": kayit}, f, ensure_ascii=False, indent=1)
+
     govde = f"Günaydın! İşte {tarih} özetin:\n\n" + "\n".join(bolumler)
     msg = MIMEText(govde, "plain", "utf-8")
     msg["Subject"] = f"Günlük özet - {tarih}"
